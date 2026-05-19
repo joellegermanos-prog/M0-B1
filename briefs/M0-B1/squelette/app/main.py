@@ -101,8 +101,7 @@ def health() -> HealthResponse:
 @app.post("/predict", response_model=PredictionResponse)
 def predict(item: MachineInput) -> PredictionResponse:
     
-
-    # 0. Mesure du temps de réponse
+    # Mesure du temps de réponse
     start_time = time.perf_counter()
 
     # Logging de l'entrée reçue
@@ -113,17 +112,14 @@ def predict(item: MachineInput) -> PredictionResponse:
         logger.error("Tentative de prédiction alors que le modèle n'est pas chargé.")
         raise HTTPException(status_code=503, detail="Modèle non disponible.")
 
-    # 1. Construire un DataFrame pandas à 1 ligne à partir des données validées
+    # Convertir l'entrée Pydantic en DataFrame pandas (1 ligne)
     df = pd.DataFrame([item.model_dump()])
 
-    # 2. Récupérer le modèle via state["model"]
+    # Récupérer le modèle via state["model"]
     model = state["model"]
 
-    # 3. Appeler model.predict(df)[0] pour obtenir la classe prédite (str)
-    # Le modèle renvoie 'basse', 'moyenne' ou 'haute'
+    # Appeler model.predict(df)[0] et model.predict_proba(df)[0]
     predicted_class = str(model.predict(df)[0])
-
-    # 4. Appeler model.predict_proba(df)[0] pour obtenir les probabilités
     probabilities = model.predict_proba(df)[0]
     
     # On associe dynamiquement les classes du modèle aux probabilités calculées
@@ -135,17 +131,13 @@ def predict(item: MachineInput) -> PredictionResponse:
     # Calcul de la durée du traitement (en millisecondes)
     duration_ms = (time.perf_counter() - start_time) * 1000
 
-    # 5. Logger le résultat et le temps de réponse via Loguru
+    # Logger le résultat et le temps de réponse via Loguru
     logger.success(
         f"Prédiction effectuée avec succès : criticite='{predicted_class}' | "
         f"probabilites={prob_dict} | Temps={duration_ms:.2f}ms"
     )
 
-    
-
-    
-
-    # 6. Construire et retourner le PredictionResponse (conforme à app/schemas.py)
+    # Construire un PredictionResponse avec la classe + le dict de probabilités
     return PredictionResponse(
         criticite=predicted_class,  # 'basse', 'moyenne' ou 'haute'
         probabilites=prob_dict      # dict[Criticite, float]

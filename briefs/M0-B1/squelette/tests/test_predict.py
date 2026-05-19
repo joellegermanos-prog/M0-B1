@@ -47,7 +47,7 @@ def test_predict_invalid_machine_type():
     
     # 1. Préparation d'un payload avec une valeur de type_machine non autorisée
     invalid_payload = {
-        "type_machine": "Joelle",  # "Joelle" n'eciste pas
+        "type_machine": "Joelle",  # "Joelle" est invalide
         "age_machine_jours": 500,
         "derniere_maintenance_jours": 10,
         "temperature_moyenne": 40.0,
