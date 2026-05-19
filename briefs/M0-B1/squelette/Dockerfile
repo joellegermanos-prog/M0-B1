@@ -1,3 +1,40 @@
+.venv/
+__pycache__/
+*.pyc
+logs/
+.pytest_cache/
+.git/
+
+
+# 1. Image de base officielle Python légère
+FROM python:3.11-slim
+
+# 2. Définir le dossier de travail dans le conteneur
+WORKDIR /code
+
+# 3. Empêcher Python d'écrire des fichiers .pycache et forcer le log en temps réel
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
+
+# 4. Copier d'abord uniquement le fichier des dépendances (optimise le cache Docker)
+COPY requirements.txt /code/requirements.txt
+
+# 5. Installer les dépendances
+RUN pip install --no-cache-dir --upgrade -r /code/requirements.txt
+
+# 6. Copier le reste du code de l'application et le modèle
+COPY ./app /code/app
+COPY ./model /code/model
+
+# 7. Créer le dossier pour les logs à l'intérieur du conteneur
+RUN mkdir -p /code/logs
+
+# 8. Exposer le port 8000
+EXPOSE 8000
+
+# 9. Commande de démarrage (Attention : sur 0.0.0.0 pour être accessible de l'extérieur)
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+
 # Dockerfile — service de criticité maintenance prédictive (M0-B1)
 #
 # 🎯 À COMPLÉTER PAR L'APPRENANT.

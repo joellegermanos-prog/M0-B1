@@ -19,13 +19,31 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
+import time
+import pandas as pd
 import joblib
 from fastapi import FastAPI, HTTPException
 from loguru import logger
 
 from app.schemas import HealthResponse, MachineInput, PredictionResponse
 
-MODEL_PATH = Path(__file__).resolve().parents[1] / "model" / "model.joblib"
+#MODEL_PATH = Path(__file__).resolve().parents[1] / "model" / "model.joblib"
+# 1. Définir d'abord BASE_DIR
+BASE_DIR = Path(__file__).resolve().parents[1]
+
+# 2. Utiliser ensuite BASE_DIR pour créer les autres chemins
+MODEL_PATH = BASE_DIR / "model" / "model.joblib"
+LOG_PATH = BASE_DIR / "logs" / "api.log"
+
+logger.add(
+    LOG_PATH,
+    rotation="5 MB",        # Nouveau fichier à 5 Mo
+    retention="7 days",     # Garde 7 jours
+    compression="zip",      # Compresse en .zip
+    level="INFO",
+)
+
+
 
 # Mémoire d'application — peuplée par le lifespan
 state: dict[str, Any] = {}
@@ -82,6 +100,57 @@ def health() -> HealthResponse:
 
 @app.post("/predict", response_model=PredictionResponse)
 def predict(item: MachineInput) -> PredictionResponse:
+    
+
+    # 0. Mesure du temps de réponse
+    start_time = time.perf_counter()
+
+    # Logging de l'entrée reçue
+    logger.info(f"Requête reçue pour prédiction : {item.model_dump()}")
+
+    # Sécurité si le modèle n'est pas disponible
+    if "model" not in state:
+        logger.error("Tentative de prédiction alors que le modèle n'est pas chargé.")
+        raise HTTPException(status_code=503, detail="Modèle non disponible.")
+
+    # 1. Construire un DataFrame pandas à 1 ligne à partir des données validées
+    df = pd.DataFrame([item.model_dump()])
+
+    # 2. Récupérer le modèle via state["model"]
+    model = state["model"]
+
+    # 3. Appeler model.predict(df)[0] pour obtenir la classe prédite (str)
+    # Le modèle renvoie 'basse', 'moyenne' ou 'haute'
+    predicted_class = str(model.predict(df)[0])
+
+    # 4. Appeler model.predict_proba(df)[0] pour obtenir les probabilités
+    probabilities = model.predict_proba(df)[0]
+    
+    # On associe dynamiquement les classes du modèle aux probabilités calculées
+    prob_dict = {
+        str(cls): float(prob) 
+        for cls, prob in zip(model.classes_, probabilities)
+    }
+
+    # Calcul de la durée du traitement (en millisecondes)
+    duration_ms = (time.perf_counter() - start_time) * 1000
+
+    # 5. Logger le résultat et le temps de réponse via Loguru
+    logger.success(
+        f"Prédiction effectuée avec succès : criticite='{predicted_class}' | "
+        f"probabilites={prob_dict} | Temps={duration_ms:.2f}ms"
+    )
+
+    
+
+    
+
+    # 6. Construire et retourner le PredictionResponse (conforme à app/schemas.py)
+    return PredictionResponse(
+        criticite=predicted_class,  # 'basse', 'moyenne' ou 'haute'
+        probabilites=prob_dict      # dict[Criticite, float]
+    )
+
     """Prédit la criticité d'une machine à partir de ses caractéristiques.
 
     🎯 **À COMPLÉTER PAR L'APPRENANT.**
